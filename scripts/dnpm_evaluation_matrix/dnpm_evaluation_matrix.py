@@ -188,13 +188,12 @@ FU_CATEGORIES = (
     (FU_NO_RECOMMENDATION, "Kategorie 3: keine Therapie- oder Studienempfehlung (kein Target)", 12),
 )
 FU_NOT_STARTED_MONTHS = 24      # a recommendation not started is followed up for 2 years, then as category 3
-FU_LOST_MONTHS = 12             # no contact for a year: lost to follow-up
+FU_CONTACT_MONTHS = 12          # retrospective contact indicator, independent of the follow-up state
 FU_RESPONSE_WEEKS = 8           # first staging 6-8 weeks after the start of a therapy
-FU_DECEASED, FU_NOT_DUE, FU_LOST, FU_CURRENT, FU_OVERDUE = (
+FU_DECEASED, FU_NOT_DUE, FU_CURRENT, FU_OVERDUE = (
     "verstorben (kein Follow-up mehr fällig)", "noch nicht fällig (GFK2 weniger als ein Intervall vor dem Stichtag)",
-    f"lost to follow-up (nicht verstorben, kein Kontakt in den {FU_LOST_MONTHS} Monaten vor dem Stichtag; nicht fällig)",
     "fällig, aktuell (Follow-up im Intervall vor dem Stichtag)", "fällig, überfällig (kein Follow-up im Intervall vor dem Stichtag)")
-FU_STATES = (FU_DECEASED, FU_NOT_DUE, FU_LOST, FU_CURRENT, FU_OVERDUE)
+FU_STATES = (FU_DECEASED, FU_NOT_DUE, FU_CURRENT, FU_OVERDUE)
 FU_SECTION = "Follow-up nach SOP-Intervall (sequenzierte Fälle mit GFK2)"
 FU_CATEGORY_SECTION = "Follow-up nach SOP-Intervall je Kategorie"
 FU_DAYS_SECTION = "Dauer GFK2 bis erstes Follow-up"
@@ -245,7 +244,7 @@ P_GFK2_BEFORE_GFK1 = "GFK2 vor GFK1"
 P_SHORT_MEDICAL = "Medizinische Bearbeitungsdauer unplausibel kurz"
 P_DIAGNOSIS_AFTER_GFK1 = "Erstdiagnose nach GFK1 (QS 7)"
 P_BEFORE_BIRTH = "Datum vor dem Geburtsmonat (QS 6)"
-P_BEFORE_CONSENT = "GFK1 vor der MV-Einwilligung (QS 9)"
+P_BEFORE_CONSENT = "MV-Daten vor der Sequenzierungseinwilligung (QS 9)"
 P_AGE = "Alter unplausibel (QS 1)"
 P_THERAPY_BEFORE_GFK2 = "Beginn einer empfohlenen Therapie vor GFK2"
 P_DEATH = "Vitalstatus und Sterbedatum widersprüchlich"
@@ -258,9 +257,41 @@ P_NOT_CONVERTED = "Einreichung nicht konvertierbar"
 P_WITHOUT_INITIAL = "Episode ohne Erstmeldung"
 P_UNREADABLE = "Fall nicht auswertbar"
 P_MILESTONE_BEFORE_GFK1 = "Meilenstein vor GFK1 (Zeitstrahl)"
+P_AFTER_SUBMISSION = "Datum nach dem Einreichungsdatum"
+P_PRIOR_AFTER_GFK1 = "Vortherapiedatum nach GFK1 (QS 7)"
+P_AFTER_FOLLOW_UP = "Verlaufsdatum nach dem Follow-up-Datum (QS 7)"
+P_THERAPY_ORDER = "Therapieende vor Therapiebeginn"
+P_AFTER_DEATH = "Therapiebeginn, Therapieende oder Ansprechen nach Tod"
+P_DEATH_BEFORE_GFK2 = "Sterbedatum vor GFK2"
+P_OPEN_AT_DEATH = "Hinweis: verstorben mit begonnener Therapie ohne dokumentiertes Ende"
+P_ECOG_DEATH = "ECOG 5 bei Einschluss mit Sterbedatum"
+P_ECOG_NO_DEATH = "ECOG 5 bei Einschluss ohne Sterbedatum"
+P_MOLECULAR_WITHOUT_SEQ = "Molekulare Befunde ohne Sequenzierung im MV"
+P_VARIANT_VOLUME = "Hinweis: mehr als 1.000 SNV/Indel oder CNV je Fall"
+P_LATE_GFK2 = "Erste Meldung mit GFK2 nach der Dreimonatsfrist (Näherung)"
+P_LATE_FOLLOW_UP = "Verlaufsmeldung nach der Dreimonatsfrist (Näherung)"
+ATC_LOCATIONS = {
+    ("plan", "recommendedSystemicTherapies"): "Therapieempfehlungen",
+    ("plan", "recommendedStudies"): "Studienempfehlungen",
+    ("followUp", "therapies"): "Follow-up-Therapien",
+    ("case", "priorProcedures"): "Vortherapien",
+}
+ATC_CLASS = re.compile(r"[A-Z](?:[0-9]{2}(?:[A-Z]{1,2})?)?")
+ATC_CLASS_WITHOUT_NAME = "ATC-Klassencode ohne Substanznamen"
+NAME_WITHOUT_ATC = "Substanzname ohne ATC-Code"
+VARIANT_VOLUME_LIMIT = 1000
+REPORTING_FROM = date(2026, 3, 1)
+REPORTING_SECTION = "Dreimonatsfrist der Datenübermittlung (Näherung)"
 PROBLEMS = (P_GFK1_AFTER_SUBMISSION, P_GFK2_AFTER_SUBMISSION, P_GFK2_BEFORE_GFK1, P_SHORT_MEDICAL, P_DIAGNOSIS_AFTER_GFK1,
             P_BEFORE_BIRTH, P_BEFORE_CONSENT, P_AGE, P_THERAPY_BEFORE_GFK2, P_DEATH, P_STUDY_FLAG, P_TNM, P_INCLUSION,
-            P_NO_GDC, P_JUSTIFICATION, P_MILESTONE_BEFORE_GFK1, P_NOT_CONVERTED, P_WITHOUT_INITIAL, P_UNREADABLE)
+            P_NO_GDC, P_JUSTIFICATION, P_MILESTONE_BEFORE_GFK1, P_NOT_CONVERTED, P_WITHOUT_INITIAL, P_UNREADABLE,
+            P_AFTER_SUBMISSION, P_PRIOR_AFTER_GFK1, P_AFTER_FOLLOW_UP, P_THERAPY_ORDER, P_AFTER_DEATH,
+            P_DEATH_BEFORE_GFK2, P_OPEN_AT_DEATH, P_ECOG_DEATH, P_ECOG_NO_DEATH, P_MOLECULAR_WITHOUT_SEQ,
+            P_VARIANT_VOLUME, P_LATE_GFK2, P_LATE_FOLLOW_UP) + tuple(
+                f"{label}: {finding}" for path, label in ATC_LOCATIONS.items()
+                for finding in ((ATC_CLASS_WITHOUT_NAME, NAME_WITHOUT_ATC) if path[0] == "plan"
+                                else (ATC_CLASS_WITHOUT_NAME,)))
+STRUCTURAL_CHECKS = (P_DEATH, P_NO_GDC)
 PROBLEMS_SECTION = "Plausibilitätsprüfungen (Anzahl Fälle)"   # "Rückfragen an LE (…)" in results before 12/2026
 STALE = "stale"     # losses: non-convertible submissions of an evaluated episode
 NO_GFK1 = "ohne GFK1: Fälle"    # losses: cases not readable for want of metaData.molecularBoardDecisionDate
@@ -800,7 +831,7 @@ def minus_years(d, years):
         return d.replace(year=d.year - years, day=28)
 
 
-def permits_research_use(research_consents, reference_date):
+def research_use_reason(research_consents, reference_date):
     """As Consent.permitsResearchUse of service-base, on the FHIR Consents in researchConsents[].scope"""
 
     def has_code(provision, code):
@@ -817,29 +848,56 @@ def permits_research_use(research_consents, reference_date):
         start, end = parse_date(dig(provision, "period", "start")), parse_date(dig(provision, "period", "end"))
         return (start is None or start <= reference_date) and (end is None or end >= reference_date)
 
-    def permitted(provision):
-        start, given_end = parse_date(dig(provision, "period", "start")), dig(provision, "period", "end")
-        end = parse_date(given_end)
-        # an end that can't be read is no open end: the permit is not valid
-        return (provision.get("type") == "permit" and start is not None and minus_years(reference_date, 5) < start <= reference_date
-                and (end >= reference_date if end else given_end in (None, "")))
-
-    decisions, denied = {}, set()
+    valid, denied, reasons = set(), set(), set()
     for rc in items(research_consents):
         consent = dig(rc, "scope")
         if not isinstance(consent, dict):
             continue
         for code in RESEARCH_PROVISIONS:
-            provisions = find(consent, code)
-            if not provisions:
-                decisions.pop(code, None)
-            for provision in provisions:        # every one: an expired permit and its renewal, a permit and a denial
-                if provision.get("type") == "permit":
-                    # a permit outside its validity (expired, not yet started) neither permits nor takes back another one
-                    decisions[code] = decisions.get(code, False) or permitted(provision)
-                elif in_effect(provision):
-                    denied.add(code)            # an explicit denial in effect at the date beats a permit
-    return any(valid for code, valid in decisions.items() if code not in denied)
+            # service-base #75: a consent that omits a provision leaves earlier decisions intact.
+            for provision in find(consent, code):
+                kind = provision.get("type")
+                if kind == "deny":
+                    if in_effect(provision):
+                        denied.add(code)
+                    else:
+                        reasons.add("außerhalb des Gültigkeitszeitraums")
+                    continue
+                start = parse_date(dig(provision, "period", "start"))
+                given_end = dig(provision, "period", "end")
+                end = parse_date(given_end)
+                if kind != "permit" or start is None or (given_end not in (None, "") and end is None):
+                    reasons.add("Typ oder Zeitraum fehlt/ist ungültig")
+                elif start > reference_date:
+                    reasons.add("noch nicht in Kraft")
+                elif start <= minus_years(reference_date, 5) or (end and end < reference_date):
+                    reasons.add("abgelaufen")
+                else:
+                    valid.add(code)
+    if valid - denied:
+        return None
+    if denied:
+        return "aktive Ablehnung"
+    if len(reasons) > 1:
+        return "mehrere Gründe"
+    return next(iter(reasons), "ohne Forschungs-Provision")
+
+
+CONSENT_INVALID_REASONS = (
+    "aktive Ablehnung", "abgelaufen", "noch nicht in Kraft", "außerhalb des Gültigkeitszeitraums",
+    "Typ oder Zeitraum fehlt/ist ungültig", "mehrere Gründe", "ohne Forschungs-Provision",
+)
+
+
+def permits_research_use(research_consents, reference_date):
+    return research_use_reason(research_consents, reference_date) is None
+
+
+def earliest_mv_permission(meta):
+    scopes = items(dig(meta, "mvConsent", "scope"))
+    dates = (milestone_date(dig(scope, "date")) for scope in scopes
+             if dig(scope, "domain") == "mvSequencing" and dig(scope, "type") == "permit")
+    return min((d for d in dates if d), default=None)
 
 
 def mv_sequencing_scope(mv_consent):
@@ -848,7 +906,7 @@ def mv_sequencing_scope(mv_consent):
     return max(scopes, key=lambda s: str(s.get("date") or ""), default=None)
 
 
-def consent_state(meta, reason, at):
+def consent_state(meta, reason, at, *, include_invalid_reason=False):
     """
     The broad consent of a submission as one of CONSENT_STATES: transmitted (a FHIR Consent in
     researchConsents[].scope) and valid at a date, transmitted and not valid, or the reason it is
@@ -856,7 +914,9 @@ def consent_state(meta, reason, at):
     """
     consents = items(meta.get("researchConsents"))
     if any(isinstance(dig(rc, "scope"), dict) for rc in consents):
-        return (CONSENT_VALID if permits_research_use(consents, at) else CONSENT_INVALID), False
+        invalid = research_use_reason(consents, at)
+        state = (CONSENT_INVALID if invalid else CONSENT_VALID, False)
+        return (*state, invalid) if include_invalid_reason else state
     given = [(str(rc.get("presentationDate") or ""), i, rc["noScopeJustification"])
              for i, rc in enumerate(consents) if isinstance(rc, dict) and rc.get("noScopeJustification")]
     from_dip = False
@@ -865,9 +925,10 @@ def consent_state(meta, reason, at):
     elif reason is not NOT_EXPORTED and reason:
         justification, from_dip = DIP_REASONS.get(reason, reason), True
     else:
-        return REASON_NONE, False
+        justification = None
     label = dict(JUSTIFICATIONS).get(justification)
-    return (f"nicht übermittelt: {label}" if label else REASON_OTHER), from_dip
+    state = (f"nicht übermittelt: {label}" if label else REASON_OTHER if justification else REASON_NONE, from_dip)
+    return (*state, None) if include_invalid_reason else state
 
 
 def entity_group(code):
@@ -917,7 +978,166 @@ def rec_id(rec):
     return str(rec.get("identifier")) if rec.get("identifier") else json.dumps(rec, sort_keys=True)
 
 
-def evaluate_case(case, reference_date, min_medical_days):
+def dated_fields(value, path=(), *, exclude=()):
+    """Yield the date fields in the clinical DTO and FHIR Consent, including lists."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            field = (*path, key)
+            if field == exclude:
+                continue
+            if isinstance(child, str):
+                lower = key.lower()
+                if (lower.startswith("date") or lower.endswith(("date", "datetime"))
+                        or (path[-1:] == ("period",) and key in ("start", "end"))):
+                    d = milestone_date(child)
+                    if d:
+                        yield field, d
+            else:
+                yield from dated_fields(child, field, exclude=exclude)
+    elif isinstance(value, list):
+        for child in value:
+            yield from dated_fields(child, path, exclude=exclude)
+
+
+QS9_DATES = {
+    ("metaData", "molecularBoardDecisionDate"),
+    ("metaData", "submission", "date"),
+    ("plan", "carePlanOd", "molecularBoardDecisionDate"),
+} | {("followUp", "followUpOds", *path) for path in (
+    ("followUpDate",), ("additionalDiagnoses", "date"), ("lastContactDate",), ("deathDate",),
+    ("therapies", "therapyStartDate"), ("therapies", "therapyEndDate"), ("therapies", "therapyResponseDate"),
+    ("preventiveMeasures", "preventiveMeasureDate"),
+)}
+PRIOR_PATH = ("case", "priorProcedures")
+FOLLOW_UP_PATH = ("followUp", "followUpOds")
+
+
+def clinical_checks(case, born, gfk2, death_dates, permitted):
+    findings = {}
+
+    def record(kind, path, value, limit):
+        findings.setdefault(kind, f"{'.'.join(path)} {value} (Vergleichsdatum {limit})")
+
+    def historical(path):
+        # The end of a FHIR consent's validity period can be a declared future date.
+        return not (path[:2] == ("metaData", "researchConsents") and path[-2:] == ("period", "end"))
+
+    def check_dates(fields, follow_up_bound=None):
+        for path, d in fields:
+            if d < born:
+                record(P_BEFORE_BIRTH, path, d, born)
+            if submitted and d > submitted and historical(path):
+                record(P_AFTER_SUBMISSION, path, d, submitted)
+            if permitted and d < permitted and path in QS9_DATES:
+                record(P_BEFORE_CONSENT, path, d, permitted)
+            if gfk1 and d > gfk1 and path[:2] == PRIOR_PATH:
+                record(P_PRIOR_AFTER_GFK1, path, d, gfk1)
+            if (follow_up_bound and d > follow_up_bound and historical(path)
+                    and path not in (("metaData", "submission", "date"),
+                                     ("metaData", "researchConsents", "presentationDate"))):
+                record(P_AFTER_FOLLOW_UP, path, d, follow_up_bound)
+
+    def check_therapies(therapies, path):
+        for t in items(therapies):
+            start = milestone_date(dig(t, "therapyStartDate"))
+            end = milestone_date(dig(t, "therapyEndDate"))
+            if start and end and end < start:
+                record(P_THERAPY_ORDER, (*path, "therapyEndDate"), end, start)
+            if death:
+                for key in ("therapyStartDate", "therapyEndDate", "therapyResponseDate"):
+                    d = milestone_date(dig(t, key))
+                    if d and d > death:
+                        record(P_AFTER_DEATH, (*path, key), d, death)
+            for substance in items(dig(t, "substances")):
+                system = str(dig(substance, "code", "system") or "").lower().rstrip("/")
+                code = dig(substance, "code", "code")
+                if code is None and isinstance(dig(substance, "code"), str):
+                    code = dig(substance, "code")
+                name = dig(substance, "name")
+                has_name = isinstance(name, str) and bool(name.strip())
+                label = ATC_LOCATIONS[("followUp", "therapies") if path[:2] == FOLLOW_UP_PATH else path]
+                # The ATC display is the class label for a non-leaf code; a distinct substance name is required.
+                if (isinstance(code, str) and ATC_CLASS.fullmatch(code) and not has_name
+                        and (not system or system.endswith("/atc") or system in ("atc", "urn:oid:2.16.840.1.113883.6.73"))):
+                    findings.setdefault(f"{label}: {ATC_CLASS_WITHOUT_NAME}", f"ATC {code}")
+                if path[0] == "plan" and has_name and not code:
+                    findings.setdefault(f"{label}: {NAME_WITHOUT_ATC}", "substances[].name befüllt, code fehlt")
+
+    death = min(death_dates, default=None)
+    if death and gfk2 and death < gfk2:
+        record(P_DEATH_BEFORE_GFK2, (*FOLLOW_UP_PATH, "deathDate"), death, gfk2)
+    for row in case.rows:
+        content = row.content
+        meta = dig(content, "metaData")
+        submitted = submission_date(row)
+        gfk1 = milestone_date(dig(meta, "molecularBoardDecisionDate"))
+        follow_ups = items(dig(content, *FOLLOW_UP_PATH))
+        follow_up_bound = (
+            max((d for f in follow_ups if (d := milestone_date(dig(f, "followUpDate")))), default=None)
+            if submission_type(content) == "followup" else None)
+        check_dates(dated_fields(content, exclude=FOLLOW_UP_PATH), follow_up_bound)
+        for follow_up in follow_ups:
+            check_dates(dated_fields(follow_up, FOLLOW_UP_PATH), milestone_date(dig(follow_up, "followUpDate")))
+            check_therapies(dig(follow_up, "therapies"), (*FOLLOW_UP_PATH, "therapies"))
+        for path in (PRIOR_PATH, ("plan", "recommendedSystemicTherapies"), ("plan", "recommendedStudies")):
+            check_therapies(dig(content, *path), path)
+    return findings
+
+
+def reporting_checks(case, gfk2, first_reporting, reporting_start, problems):
+    """Report each event at its first receipt, including follow-ups repeated in later submissions."""
+    reported_gfk2 = None
+    reported_follow_ups = {}
+    undated = set()
+    for row in case.rows:
+        kind, received, _ = submitted_order(row)
+        received = received.date() if kind == 0 else None
+        if row.content is first_reporting:
+            reported_gfk2 = received
+        for f in items(dig(row.content, *FOLLOW_UP_PATH)):
+            if not isinstance(f, dict):
+                continue
+            d = parse_date(f.get("followUpDate"))
+            if not d:
+                undated.add(json.dumps(f, sort_keys=True))
+            elif d not in reported_follow_ups or reported_follow_ups[d] is None:
+                reported_follow_ups[d] = received
+
+    def assess(event, received):
+        if not (reporting_start and event and received and event <= received):
+            return "nicht prüfbar"
+        return "verspätet" if received > add_months(max(event, reporting_start), 3) else "fristgerecht"
+
+    gfk2_result = assess(gfk2, reported_gfk2)
+    if gfk2_result == "verspätet":
+        problems.append((P_LATE_GFK2, f"GFK2 {gfk2}, Eingang {reported_gfk2}"))
+    follow_ups = Counter({"nicht prüfbar": len(undated)})
+    late = []
+    for event, received in sorted(reported_follow_ups.items()):
+        status = assess(event, received)
+        follow_ups[status] += 1
+        if status == "verspätet":
+            late.append(f"{event} (Eingang {received})")
+    if late:
+        problems.append((P_LATE_FOLLOW_UP, ", ".join(late)))
+    return {"GFK2": {gfk2_result: 1}, "FU": follow_ups}
+
+
+def reporting_starts_argument(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            values = json.load(f)
+        if not isinstance(values, dict):
+            raise ValueError("expected an object mapping LE to dates")
+        starts = {le: date.fromisoformat(d) for le, d in values.items()}
+        if any(not le.strip() or d < REPORTING_FROM for le, d in starts.items()):
+            raise ValueError("expected non-empty LE keys and dates on or after 2026-03-01")
+    except (OSError, ValueError, TypeError) as error:
+        raise argparse.ArgumentTypeError(f"{path}: {error}") from error
+    return starts
+
+
+def evaluate_case(case, reference_date, min_medical_days, reporting_start=None):
     """The facts of a case the matrix counts; raises on what makes the case unreadable"""
     latest = case.latest
     meta = latest.get("metaData")
@@ -999,10 +1219,6 @@ def evaluate_case(case, reference_date, min_medical_days):
         problems.append((P_NO_GDC, f"libraryType {library} ohne metaData.submission.genomicDataCenterId"))
 
     mv_scope = mv_sequencing_scope(meta.get("mvConsent"))
-    mv_date = parse_date(dig(mv_scope, "date"))
-    if mv_date and gfk1 < mv_date:
-        problems.append((P_BEFORE_CONSENT, f"GFK1 {gfk1} vor mvConsent.scope[mvSequencing].date {mv_date}"))
-
     tnm = items(diagnosis.get("tnmClassifications"))
     if tnm and len(tnm) != 3:
         problems.append((P_TNM, f"case.diagnosisOd.tnmClassifications mit {len(tnm)} Einträgen"))
@@ -1043,7 +1259,7 @@ def evaluate_case(case, reference_date, min_medical_days):
     fu_dates = sorted({d for d in (milestone_date(f.get("followUpDate")) for _, _, f in follow_ups) if d})
     contact_dates = sorted(set(fu_dates) | {d for d in (milestone_date(f.get("lastContactDate")) for f in fu_entries) if d})
     deceased = any(f.get("vitalStatus") == "deceased" for _, _, f in follow_ups)
-    death_dates = [parse_date(f.get("deathDate")) for _, _, f in follow_ups if f.get("deathDate")]
+    death_dates = [d for f in fu_entries if (d := milestone_date(f.get("deathDate")))]
     # deceased at the reference date: a follow-up up to it (or undated) with a death up to it (or undated); a later
     # export evaluated at an earlier date doesn't change the state then; a month (YYYY-MM) as its 15th, as above
     deceased_at = any(f.get("vitalStatus") == "deceased"
@@ -1073,12 +1289,11 @@ def evaluate_case(case, reference_date, min_medical_days):
             start_days = (starts[0] - gfk2).days
 
     # process timeline: each milestone in days from GFK1, None if the case has no date for it
-    mv_dates = [milestone_date(sc.get("date")) for sc in items(dig(meta, "mvConsent", "scope"))
-                if isinstance(sc, dict) and sc.get("domain") == "mvSequencing"]
     initial_row = initial_submission(case)
     therapy_starts = [d for d in (milestone_date(t.get("therapyStartDate")) for t in implemented) if d]
+    permitted = min((d for s in case.submissions if (d := earliest_mv_permission(dig(s, "metaData")))), default=None)
     milestone_dates = {
-        "MV-Einwilligung": min((d for d in mv_dates if d), default=None),
+        "MV-Einwilligung": permitted,
         "Erstdiagnose": milestone_date(main.get("date")),
         "GFK2 (MTB)": gfk2,
         "Erstmeldung beim KDK": submission_date(initial_row),
@@ -1095,15 +1310,15 @@ def evaluate_case(case, reference_date, min_medical_days):
         problems.append((P_MILESTONE_BEFORE_GFK1, ", ".join(
             f"{m} vor GFK1 {gfk1_of_gfk2 if m.startswith('GFK2 (MTB)') else gfk1}" for m in early_milestones)))
 
-    # QS 6: no date before the birth month
-    dates = [("metaData.molecularBoardDecisionDate", gfk1), ("mainDiagnosis.date", diagnosis_date), ("plan.carePlanOd.molecularBoardDecisionDate", gfk2)]
-    dates += [("followUpDate", d) for d, _, _ in follow_ups] + [("therapyStartDate", d) for d in starts]
-    dates += [("priorProcedures[].therapyStartDate", parse_date(p.get("therapyStartDate"))) for p in procedures]
-    early = [(name, d) for name, d in dates if d and d < born]
-    if early:
-        problems.append((P_BEFORE_BIRTH, ", ".join(f"{name} {d}" for name, d in early) + f" vor Geburtsmonat {born}"))
-
-    state, from_dip = consent_state(meta, case.rows[-1].reason, submitted(latest) or reference_date)
+    extra = clinical_checks(case, born, gfk2, death_dates, permitted)
+    problems.extend(extra.items())
+    death = min(death_dates, default=None)
+    if death and any((start := milestone_date(t.get("therapyStartDate"))) and start <= death
+                     and not t.get("therapyEndDate") for t in (*procedures, *fu_therapies.values())):
+        problems.append((P_OPEN_AT_DEATH, f"Sterbedatum {death}, begonnene Therapie ohne dokumentiertes Ende"))
+    reporting = reporting_checks(case, gfk2, first_reporting, reporting_start, problems)
+    state, from_dip, invalid_reason = consent_state(
+        meta, case.rows[-1].reason, submission_date(case.rows[-1]) or reference_date, include_invalid_reason=True)
     # QS 12 on the reason in effect: noScopeJustification, and the DIP's reasonResearchConsentMissing where the matrix
     # takes the reason from it
     justifications = {rc.get("noScopeJustification") for rc in items(meta.get("researchConsents")) if isinstance(rc, dict)}
@@ -1122,6 +1337,12 @@ def evaluate_case(case, reference_date, min_medical_days):
     hrd = [b.get("hrdHigh") for b in complex_biomarkers if isinstance(b.get("hrdHigh"), bool)]
     small = [v for v in items(dig(molecular, "smallVariants")) if isinstance(v, dict)]
     cnvs = [v for v in items(dig(molecular, "copyNumberVariants")) if isinstance(v, dict)]
+    if not sequenced and molecular and any(filled(v) for v in molecular.values()):
+        problems.append((P_MOLECULAR_WITHOUT_SEQ, f"libraryType {library}, decisionToInclude {included}"))
+    if max(len(small), len(cnvs)) > VARIANT_VOLUME_LIMIT:
+        problems.append((P_VARIANT_VOLUME, f"{len(small)} SNV/Indel, {len(cnvs)} CNV"))
+    if diagnosis.get("ecogPerformanceStatusScore") == "5":
+        problems.append((P_ECOG_DEATH if death_dates else P_ECOG_NO_DEATH, "ecogPerformanceStatusScore 5"))
     histology = str(dig(diagnosis, "histology", "code") or "")
     topography = str(dig(diagnosis, "topography", "code") or "")
     meta_submission = meta.get("submission") if isinstance(meta.get("submission"), dict) else {}
@@ -1136,7 +1357,7 @@ def evaluate_case(case, reference_date, min_medical_days):
         insurance=meta.get("coverageType") if meta.get("coverageType") in ("GKV", "PKV") else "andere",
         included=included, library=library, sequenced=sequenced,
         mv_consent=dig(mv_scope, "type") == "permit",
-        consent=state, consent_from_dip=from_dip,
+        consent=state, consent_from_dip=from_dip, consent_invalid_reason=invalid_reason, reporting=reporting,
         consent_at_reference=permits_research_use(meta.get("researchConsents"), reference_date),
         entity=entity_group(main.get("code")),
         topography_matches=(topography[:3].upper() == str(main.get("code") or "")[:3].upper()) if topography else None,
@@ -1195,19 +1416,18 @@ def within(dates, months, reference_date):
 
 
 def follow_up_state(e, reference_date):
-    """
-    The follow-up state of a case with GFK2 at the reference date (FU_STATES). As the SOP has it, the follow-up ends
-    with lost to follow-up: a living case whose GFK2 is at least FU_LOST_MONTHS before the reference date and that has
-    no contact (followUpDate or lastContactDate) in these months is lost, not due and not overdue
-    """
+    """The four states at the reference date; missing contact does not imply a documented loss."""
     months = follow_up_interval(e, reference_date)
     if e.deceased:
         return FU_DECEASED
     if add_months(e.gfk2, months) > reference_date:
         return FU_NOT_DUE
-    if add_months(e.gfk2, FU_LOST_MONTHS) <= reference_date and not within(e.contact_dates, FU_LOST_MONTHS, reference_date):
-        return FU_LOST
-    return FU_CURRENT if within(e.fu_dates, months, reference_date) else FU_OVERDUE
+    dates = e.contact_dates if months == 12 else e.fu_dates
+    return FU_CURRENT if within(dates, months, reference_date) else FU_OVERDUE
+
+
+def first_follow_up(e, reference_date):
+    return next((d for d in e.fu_dates if e.gfk2 <= d <= reference_date), None)
 
 
 def submission_fact(row, resolution):
@@ -1329,6 +1549,10 @@ def matrix_rows(cases, subs, losses, problem_counts, reference_date):
     for state in CONSENT_STATES:
         count(s, state, lambda e: e.consent == state)
     missing = [e for e in cases if e.consent.startswith("nicht übermittelt") and e.consent != REASON_NONE]
+    invalid = [e for e in cases if e.consent == CONSENT_INVALID]
+    for reason in CONSENT_INVALID_REASONS:
+        count("Broad Consent: Gründe der Ungültigkeit", reason, lambda e: e.consent_invalid_reason == reason,
+              invalid, "Fälle mit übermitteltem, ungültigem Broad Consent")
     count(s, "Grund aus der DIP-Spalte reasonResearchConsentMissing (statt noScopeJustification)",
           lambda e: e.consent_from_dip, missing, "Fälle ohne Broad Consent mit Grund")
 
@@ -1555,16 +1779,16 @@ def matrix_rows(cases, subs, losses, problem_counts, reference_date):
     for st in FU_STATES:
         count(s, f"Stand am Stichtag: {st}", lambda e: state[e.key] == st, of_gfk2, gfk2_label)
     due = [e for e in of_gfk2 if state[e.key] in (FU_CURRENT, FU_OVERDUE)]
-    count(s, "Follow-up aktuell, von fälligen", lambda e: state[e.key] == FU_CURRENT, due, "fällige Fälle (ohne lost to follow-up)")
+    count(s, "Follow-up aktuell, von fälligen", lambda e: state[e.key] == FU_CURRENT, due, "fällige Fälle")
     count(s, f"Kategorie 2 ab {FU_NOT_STARTED_MONTHS} Monate nach GFK2 (danach Intervall wie Kategorie 3)",
           lambda e: add_months(e.gfk2, FU_NOT_STARTED_MONTHS) <= reference_date,
           [e for e in of_gfk2 if category[e.key] == FU_NOT_STARTED], "Fälle der Kategorie 2")
-    alive = [e for e in of_gfk2 if not e.deceased and add_months(e.gfk2, FU_LOST_MONTHS) <= reference_date]
-    count(s, f"kein dokumentierter Kontakt in den {FU_LOST_MONTHS} Monaten vor dem Stichtag (lost to follow-up nach SOP)",
-          lambda e: not within(e.contact_dates, FU_LOST_MONTHS, reference_date), alive,
-          f"nicht verstorbene Fälle mit GFK2 mindestens {FU_LOST_MONTHS} Monate vor Stichtag")
+    alive = [e for e in of_gfk2 if not e.deceased and add_months(e.gfk2, FU_CONTACT_MONTHS) <= reference_date]
+    count(s, f"kein dokumentierter Kontakt in den {FU_CONTACT_MONTHS} Monaten vor dem Stichtag",
+          lambda e: not within(e.contact_dates, FU_CONTACT_MONTHS, reference_date), alive,
+          f"nicht verstorbene Fälle mit GFK2 mindestens {FU_CONTACT_MONTHS} Monate vor Stichtag")
     s = FU_CATEGORY_SECTION
-    for key, label, _ in FU_CATEGORIES:
+    for key, label, months in FU_CATEGORIES:
         of_category = [e for e in of_gfk2 if category[e.key] == key]
         short = label.split(":")[0]
         for st in FU_STATES:
@@ -1575,6 +1799,18 @@ def matrix_rows(cases, subs, losses, problem_counts, reference_date):
     count(s, "Dauer berechenbar (Follow-up ab GFK2)", lambda e: e.first_fu_days is not None, of_gfk2, gfk2_label)
     count(s, "nur Follow-up vor GFK2", lambda e: e.fu_dates and e.first_fu_days is None, of_gfk2, gfk2_label)
     stats(s, "", [e.first_fu_days for e in of_gfk2 if e.first_fu_days is not None], DAYS)
+    for key, label, months in FU_CATEGORIES:
+        of_category = [e for e in of_gfk2 if category[e.key] == key]
+        short = label.split(":")[0]
+        eligible = [e for e in of_category if e.gfk2 <= reference_date and
+                    (add_months(e.gfk2, months) <= reference_date or
+                     first_follow_up(e, reference_date) is not None)]
+        count(FU_DAYS_SECTION, f"{short}: erstes Follow-up im Intervall ab GFK2",
+              lambda e: (d := first_follow_up(e, reference_date)) is not None
+              and d <= add_months(e.gfk2, months),
+              eligible, f"Fälle der {short} mit abgelaufenem ersten Intervall oder erstem Follow-up")
+        stats(FU_DAYS_SECTION, f"{short}: GFK2 bis erstes Follow-up, ",
+              [(d - e.gfk2).days for e in of_category if (d := first_follow_up(e, reference_date)) is not None], DAYS)
     s = FU_FIELDS_SECTION
     entries = [f for e in cases for f in e.fu_entries]
     add(s, "Follow-up-Einträge gesamt", len(entries))
@@ -1639,9 +1875,20 @@ def matrix_rows(cases, subs, losses, problem_counts, reference_date):
         for name in names:
             count(s, name, lambda x: filled(x.get(name)), of, base_label)
 
+    for event, label in (("GFK2", "Erste Meldung mit GFK2"), ("FU", "Übermittlung je Follow-up-Datum")):
+        checks = Counter()
+        for e in cases:
+            checks.update(e.reporting[event])
+        for status in ("fristgerecht", "verspätet", "nicht prüfbar"):
+            base = sum(checks.values()) if status == "nicht prüfbar" else checks["fristgerecht"] + checks["verspätet"]
+            add(REPORTING_SECTION, f"{label}: {status}", checks[status], base,
+                ("Fälle" if event == "GFK2" else "Follow-up-Einträge") if status == "nicht prüfbar"
+                else ("prüfbare Fälle" if event == "GFK2" else "prüfbare Follow-up-Daten"))
+
     s = PROBLEMS_SECTION
     for problem in PROBLEMS:
-        add(s, problem, problem_counts.get(problem, 0))
+        add(s, problem, problem_counts.get(problem, 0),
+            base_label="Strukturelle Prüfung des DIP-Mappings" if problem in STRUCTURAL_CHECKS else None)
 
     return rows
 
@@ -1657,21 +1904,21 @@ def cell_values(row):
 # Main
 # ---------------------------------------------------------------------------------------------
 
-def run(rows, failures, start, end, reference_date, min_medical_days=14, resolution=MONTH, cutoff=None, issues=None):
+def run(rows, failures, start, end, reference_date, min_medical_days=14, resolution=MONTH, cutoff=None, issues=None, reporting_starts=None):
     """
     The matrix with its time series, from the submissions (SubmissionRow) and failures of the export; issues, a list:
     receives the cases with issues ({le, problem, case, tan, detail}), never part of the result
     """
     rows, failures = list(rows), list(failures)    # read twice: an iterator would be empty the second time
     return run_passes(lambda label: iter(rows), lambda: failures, start, end, reference_date, min_medical_days,
-                      resolution, cutoff, issues)
+                      resolution, cutoff, issues, reporting_starts)
 
 
-def run_file(source, start, end, reference_date, min_medical_days=14, resolution=MONTH, cutoff=None, issues=None):
+def run_file(source, start, end, reference_date, min_medical_days=14, resolution=MONTH, cutoff=None, issues=None, reporting_starts=None):
     """run on an InputFile, read in two passes so that only the submissions of unfinished cases are in memory"""
     labels = {1: "Durchgang 1/2 (Übersicht)", 2: "Durchgang 2/2 (Auswertung)"}
     return run_passes(lambda n: source.rows(labels[n]), lambda: source.failures, start, end, reference_date,
-                      min_medical_days, resolution, cutoff, issues)
+                      min_medical_days, resolution, cutoff, issues, reporting_starts)
 
 
 CASE_ROW, TEST_ROW, UNREADABLE_ROW = "case", "test", "unreadable"
@@ -1690,7 +1937,7 @@ def row_kind(row):
 
 
 def run_passes(read_rows, read_failures, start, end, reference_date, min_medical_days=14, resolution=MONTH,
-               cutoff=None, issues=None):
+               cutoff=None, issues=None, reporting_starts=None):
     """
     run, with the submissions read twice (read_rows(1), read_rows(2) give them in the same order), the failures
     after the first time (read_failures()). The first pass counts the submissions of each case and keeps the
@@ -1765,7 +2012,8 @@ def run_passes(read_rows, read_failures, start, end, reference_date, min_medical
                 try:
                     if initial_date is None:
                         raise ValueError("Erstmeldung ohne lesbares Datum")
-                    e = evaluate_case(case, reference_date, min_medical_days)
+                    e = evaluate_case(case, reference_date, min_medical_days,
+                                      (reporting_starts or {}).get(case.le))
                 except Exception as error:     # a case that can't be read is counted (P_UNREADABLE), the run goes on
                     problem(problems, case.le, P_UNREADABLE, case.key, dig(case.latest, "metaData", "tanC"),
                             repr(error)[:300], initial_date)
@@ -1898,18 +2146,24 @@ def run_passes(read_rows, read_failures, start, end, reference_date, min_medical
         "letzte Therapieboard zum Zeitpunkt der Einreichung; frühere MTBs davor sind nicht sichtbar.",
         "lastContactDate: das DIP-Mapping lässt followUp weg, wenn das letzte Follow-up 'lost to follow-up' ist; die "
         "Zeilen zu lastContactDate zählen nur früher verlorene Patienten, deren Kontakt wieder aufgenommen wurde.",
+        "Strukturelle Prüfungen: Das DIP-Mapping leitet den Vitalstatus vom Sterbedatum ab und verlangt bei "
+        "Sequenzierung eine genomicDataCenterId. Null Treffer erlauben hier keine unabhängige Qualitätsaussage.",
+        "Dreimonatsfrist: GFK2 und Follow-up-Datum dienen als Näherung für den Abschluss der Erhebung. "
+        "Die Uhr beginnt frühestens am bestätigten Fristbeginn der LE; ohne diesen ist die Prüfung nicht möglich.",
         f"Medizinische Bearbeitungsdauer unter {min_medical_days} Tagen zählt als unplausibel kurz (Plausibilitätsprüfungen).",
         FU_NOTE + f" Stichtag {reference_date.isoformat()}: Kategorie 1 (eine Empfehlung begonnen) und 2 (Therapie- oder "
         f"Studienempfehlung, nicht begonnen) alle 3 Monate, Kategorie 3 (keine Empfehlung) und Kategorie 2 ab "
         f"{FU_NOT_STARTED_MONTHS} Monaten nach GFK2 alle 12 Monate. Fällig ist ein Follow-up ab einem Intervall nach der "
-        "GFK2; aktuell, wenn ein followUpDate im Intervall vor dem Stichtag liegt, sonst überfällig; Verstorbene sind nicht "
-        f"mehr fällig. Lost to follow-up: kein followUpDate oder lastContactDate in den {FU_LOST_MONTHS} Monaten vor dem "
-        "Stichtag. Nicht aus dem Datenkranz: Kostenübernahme, Gründe für eine nicht begonnene Therapie, Therapiestatus, "
+        "GFK2; aktuell bei einem Follow-up im Intervall vor dem Stichtag (im 12-Monats-Intervall genügt auch "
+        "lastContactDate), sonst überfällig; Verstorbene sind nicht "
+        "mehr fällig. Fehlender dokumentierter Kontakt wird separat gezählt. Kategorie 3 konnte in der alten Auswertung "
+        "strukturell nicht überfällig sein, weil fehlender Kontakt den Fall aus der Fälligkeit nahm. "
+        "Aus dem Datenkranz fehlen Kostenübernahme, Gründe für eine nicht begonnene Therapie, Therapiestatus, "
         "Studieneinschluss, Beurteilungsmethode und radiologische Validierung des Ansprechens, frühere Staging-Termine "
         "(nur das letzte Ansprechen je Therapie), der Status lost to follow-up selbst (das DIP-Mapping lässt das Follow-up dann weg).",
         f"{TIMELINE}: je Meilenstein Datum minus GFK1 in Tagen (GFK2: minus GFK1 derselben Einreichung, sonst GFK1 der "
         "letzten Einreichung), Fälle mit Datum sowie 1. Quartil, Median und 3. Quartil. "
-        "MV-Einwilligung: frühestes mvConsent.scope[mvSequencing].date; Erstdiagnose: "
+        "MV-Einwilligung: früheste Zustimmung (mvConsent.scope[mvSequencing].date, type permit); Erstdiagnose: "
         "mainDiagnosis.date; GFK2 (MTB) wie oben; Erstmeldung beim KDK: Datum der Erstmeldung; Beginn empfohlene "
         "Therapie: frühester therapyStartDate einer begonnenen Empfehlung; Erstes Follow-up: frühestes "
         "followUpOds[].followUpDate über alle Einreichungen. Monatsangaben (YYYY-MM) zählen als 15. des Monats. "
@@ -2063,6 +2317,8 @@ def main(argv=None):
                         help="date consents and due follow-ups are evaluated at, not after --cutoff; best the date of "
                              "the export (default: --cutoff, else today)")
     parser.add_argument("--resolution", choices=(MONTH, QUARTER), default=MONTH, help="of the time series (default: %(default)s)")
+    parser.add_argument("--reporting-starts", type=reporting_starts_argument, metavar="JSON",
+                        help="map LE keys to confirmed start dates for the three-month reporting clock")
     parser.add_argument("--min-medical-days", type=int, default=14,
                         help="shorter durations from GFK1 to GFK2 count as implausibly short (default: %(default)s)")
     parser.add_argument("--delimiter", type=dq.delimiter_argument, default=";", help="CSV delimiter (default: %(default)s, for Excel with German locale)")
@@ -2084,7 +2340,7 @@ def main(argv=None):
     refuse_earlier_case_files(args.output)
     issues = [] if args.export_case_ids_with_issues else None
     result = run_file(InputFile(args.input, progress=True), args.start, args.end, args.reference_date,
-                      args.min_medical_days, args.resolution, args.cutoff, issues)
+                      args.min_medical_days, args.resolution, args.cutoff, issues, args.reporting_starts)
 
     written = write_outputs(args.output, result, args.delimiter, args.xlsx, issues)
 

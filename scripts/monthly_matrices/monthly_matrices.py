@@ -270,7 +270,7 @@ def dnpm_results(source, args):
         # ponytail: two passes over the file per result (total and every period); one pass for all periods would
         # need run_passes to evaluate several ranges at once, worth it only if the run time matters
         results.append((name, dnpm.run_file(source, start, end, reference_date, args.min_medical_days, resolution,
-                                            args.cutoff, issues), issues))
+                                            args.cutoff, issues, getattr(args, "reporting_starts", None)), issues))
     return results
 
 
@@ -306,6 +306,8 @@ def main(argv=None):
                              "scope; default: %(default)s)")
     parser.add_argument("--min-medical-days", type=int, default=14,
                         help="shorter GFK1-GFK2 durations count as implausibly short (default: %(default)s)")
+    parser.add_argument("--reporting-starts", type=dnpm.reporting_starts_argument, metavar="JSON",
+                        help="oncology: map LE keys to confirmed start dates for the three-month reporting clock")
     parser.add_argument("--follow-up-months", type=int, default=rd.FU_MONTHS,
                         help="RD: follow-up interval after GFK2 (oncology: the intervals of the follow-up SOP) "
                              "(default: %(default)s)")

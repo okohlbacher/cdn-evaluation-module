@@ -30,7 +30,7 @@ suppressed. It counts every episode with a dated initial submission, also a case
 Options: `--from`/`--until` (cases by the date of their initial submission, submissions and non-convertible
 submissions by their own date), `--cutoff` (data as of a date: later submissions are ignored, so a new export doesn't
 change old periods), `--reference-date` (consent validity, due follow-ups; default `--cutoff`, else today; must
-not be after `--cutoff`), `--resolution month|quarter`, `--min-medical-days` (default 14), `--delimiter`,
+not be after `--cutoff`), `--resolution month|quarter`, `--min-medical-days` (default 14), `--reporting-starts JSON`, `--delimiter`,
 `--output`, `--export-case-ids-with-issues` (below). `--rueckfragen-per-le` of earlier versions is accepted and has no
 effect (one line on stderr); it does not switch the case lists on.
 
@@ -158,7 +158,7 @@ Base "Fälle" = all cases of the entity and period unless stated otherwise.
 | Molekulare Befunde | molecular transmitted; ≥1 SNV/indel; ≥1 CNV; germline variant reported; TMB given; TMB ≥ 10 mut/Mb; HRD status given; HRD high; statistics of SNV and CNV per case and of TMB | `molecular.smallVariants[]`, `copyNumberVariants[]`, `genomicSource`, `complexBiomarkers[].tmb/hrdHigh` (max TMB if several) |
 | Follow-up und Vitalstatus | with followup submission; with follow-up content; deceased; lastContactDate; metachronous tumours | `followUpOds[].vitalStatus/lastContactDate/metachroneDiagnoses` |
 | Follow-up: Erstmeldung mindestens N Monate vor dem Stichtag (N = 4, 8, 12, 18, 24) | cases; without / with 1, 2, 3, ≥4 followup submissions; deceased | the intervals of the stakeholders' query document |
-| Follow-up nach SOP-Intervall (sequenzierte Fälle mit GFK2), … je Kategorie | follow-up category 1/2/3; state at the reference date (deceased, not yet due, lost to follow-up, current, overdue), in total and per category; current of due (without lost to follow-up); category 2 beyond 24 months; no contact for 12 months (lost to follow-up) | see *Follow-up after the MTB* below |
+| Follow-up nach SOP-Intervall (sequenzierte Fälle mit GFK2), … je Kategorie | follow-up category 1/2/3; state at the reference date (deceased, not yet due, current, overdue), in total and per category; current of due; category 2 beyond 24 months; separate indicator for no documented contact in 12 months | see *Follow-up after the MTB* below |
 | Dauer GFK2 bis erstes Follow-up | computable; only follow-ups before GFK2; mean, median, Q1, Q3, min, max in days | GFK2 → earliest `followUpDate` on or after GFK2 |
 | Follow-up: Pflichtfelder nach SOP | per follow-up entry: `followUpDate` readable, `vitalStatus` living/deceased, ECOG 0-5; per follow-up therapy: `therapyStartDate` readable, `substances`; `therapyResponseDate` of therapies with a response | `followUpOds[]`, `followUpOds[].therapies[]` |
 | Follow-up: Ansprechen, Allgemeinzustand und Vitalstatus | response documented of started recommendations begun ≥ 8 weeks before the reference date; ECOG 0-5 in the latest follow-up; vital status of the latest follow-up (deceased, living, not given, no follow-up) | `therapyResponse`, `ecogPerformanceStatusScore`, `vitalStatus` |
@@ -174,16 +174,17 @@ Datenkranz carries them. Base: the sequenced cases with a GFK2 date (`with_mtb` 
 
 | Term | Definition |
 |---|---|
-| Kategorie 1 | an implemented recommendation (a follow-up therapy whose `reference` is a recommendation, as in *Umsetzung*); interval 3 months |
+| Kategorie 1 | an implemented recommendation (a follow-up therapy whose `reference` is a recommendation, as in *Umsetzung*); interval 3 months. The SOP also includes cases with an approved therapy. The Datenkranz lacks approval status |
 | Kategorie 2 | a therapy or study recommendation, none started; interval 3 months, from 24 months after GFK2 on 12 months (the SOP limits the follow-up of recommendations not started to two years; the case is then followed up for vital status like category 3) |
 | Kategorie 3 | no therapy or study recommendation (no target); interval 12 months |
 | verstorben | `vitalStatus` deceased in any follow-up: no further follow-up due (also if a later follow-up says living; a `deathDate` without deceased doesn't count, it is a plausibility check) |
 | noch nicht fällig | GFK2 less than one interval before the reference date |
-| lost to follow-up | not deceased, GFK2 ≥ 12 months before the reference date, and no `followUpDate` or `lastContactDate` in the 12 months before it ("no contact for a year"). `followUpDate` is the date of the documentation, used as the date of contact. As the SOP has it, the follow-up ends here: such a case is neither due nor overdue (a state of its own; until 25.11.2026 it was counted as overdue) |
-| dates | `followUpDate` and `lastContactDate` as on the timeline: a month (`YYYY-MM`) as its 15th, the same for contact, state and the days to the first follow-up (the earliest `followUpDate` from GFK2 on); deceased at the reference date only by a follow-up and death date up to it |
-| fällig, aktuell | due, not lost, and a `followUpDate` in the interval before the reference date: after the reference date minus the interval (counted back from the reference date, so a month end doesn't shorten the window), up to the reference date |
-| fällig, überfällig | due, not lost, and no such `followUpDate` |
-| Follow-up aktuell, von fälligen | current / (current + overdue): the share of due follow-ups that are up to date; lost to follow-up is not in the base |
+| kein dokumentierter Kontakt | Separate indicator for living cases with GFK2 at least 12 months before the reference date and neither `followUpDate` nor `lastContactDate` in the previous 12 months. The DIP mapping currently omits documented loss to follow-up |
+| dates | `followUpDate` and `lastContactDate` as on the timeline: a month (`YYYY-MM`) as its 15th. Only follow-ups and deaths known by the reference date determine the state |
+| fällig, aktuell | Due, with a follow-up in the interval before the reference date. For a 12-month interval a last contact also counts. The window excludes its start and includes the reference date |
+| fällig, überfällig | Due without a follow-up, or for a 12-month interval, without a follow-up or contact in the interval |
+| Follow-up aktuell, von fälligen | Current / (current + overdue) |
+| Erstes Follow-up im Intervall, je Kategorie | First follow-up on or after GFK2 and no later than GFK2 plus 3 months (categories 1/2) or 12 months (category 3). Categories are assigned at the reference date. The denominator includes cases whose first interval has elapsed or that already have a follow-up. The same section gives duration statistics by category |
 | Ansprechen dokumentiert | `therapyResponse` given, of the started recommendations whose `therapyStartDate` is ≥ 8 weeks before the reference date (first staging 6-8 weeks after the start) |
 | Pflichtfelder | the fields the SOP's documentation guide marks as mandatory for a follow-up and that the DTO has: follow-up date, vital status, ECOG, therapy start, substance, response date of a response (`deathDate` of the deceased in *Füllgrad*) |
 
@@ -218,6 +219,12 @@ Mesotheliom C40-C41, C45-C49; Melanom C43; Mamma C50; Gynäkologisch C51-C58; Pr
 C64-C68; ZNS/Auge C69-C72; Schilddrüse/endokrin C73-C75; CUP/ungenau/sekundär C76-C80; Hämatologisch
 C81-C96, D45-D47; sonstige bösartige (other C); in situ D00-D09; gutartig/unsicheres Verhalten (other D).
 
+### Dreimonatsfrist der Datenübermittlung
+
+Pass `--reporting-starts starts.json` to the oncology or quarterly CLI. For example, `{"LE-A":"2026-03-01"}` uses March 1 for the synthetic site `LE-A`. Use the export's site key or, if absent, the submitter ID. Enter a date only when the LE's start of the reporting period has been confirmed after the end-to-end test.
+
+The check approximates the end of data collection with the first reported GFK2 date or each distinct follow-up date. It compares the first receipt (`submittedAt`, falling back to `metaData.submission.date`) with three calendar months after the later of the event and the LE's confirmed start. Reports on the deadline count as on time. Cases without a GFK2 date and events without a readable event or receipt date or without a confirmed start count as not assessable. A receipt before the event also counts as not assessable. Each follow-up date counts once per case even if repeated across submissions.
+
 ### Plausibilitätsprüfungen (counts per LE, no case lists)
 
 | Problem | Definition |
@@ -227,8 +234,14 @@ C81-C96, D45-D47; sonstige bösartige (other C); in situ D00-D09; gutartig/unsic
 | GFK2 vor GFK1 | GFK2 before GFK1 |
 | Medizinische Bearbeitungsdauer unplausibel kurz | GFK1 → GFK2 < `--min-medical-days`. A GFK2 on the day of GFK1 (0 days; sequencing and evaluation lie between) is counted in its own row of *Bearbeitungsdauer medizinisch* and left out of mean, median, quartiles, minimum and maximum; shorter durations of 1 day or more stay in the statistics. The RD script takes as GFK2 the first plan date after GFK1, so it has no 0-day durations: the two definitions differ |
 | Erstdiagnose nach GFK1 (QS 7) | `mainDiagnosis.date` > GFK1 |
-| Datum vor dem Geburtsmonat (QS 6) | GFK1, diagnosis, GFK2, follow-up, therapy start or prior therapy start before `birthDate`-01 |
-| GFK1 vor der MV-Einwilligung (QS 9) | GFK1 before the date of the latest `mvSequencing` scope |
+| Datum vor dem Geburtsmonat (QS 6) | Date fields across all submissions before the first day of the birth month |
+| MV-Daten vor der Sequenzierungseinwilligung (QS 9) | GFK1, submission date, GFK2, follow-up, additional follow-up diagnoses, last contact, death, follow-up therapy dates and preventive measures before the first `mvSequencing` permit of the case. The timeline uses the same date |
+| Date bounds | Dates after the date of their submission (future end of consent validity is allowed). QS 7 compares prior therapy dates with GFK1 and follow-up dates and items with the relevant follow-up date. In follow-up submissions the latest follow-up date also bounds the other dated clinical data. Submission date and research consent presentation date are excluded from the follow-up bound |
+| Therapie- und Sterbedaten | Therapy end before start, therapy start/end/response after death, death before GFK2. An open therapy at death is a hint |
+| ECOG 5 bei Einschluss | Two counts, depending on whether a death date is available |
+| Molekulare Befunde ohne Sequenzierung im MV / sehr große Variantenlisten | Molecular data on cases outside the sequenced population, and lists with more than 1,000 SNV/Indel or more than 1,000 CNV per case. The size is a hint |
+| ATC | ATC class without a substance name, separately for therapy recommendations, study recommendations, follow-up therapies and prior therapies. A name without an ATC code in recommendations is also counted. The display of an ATC class describes the class |
+| Structural checks | The DIP derives vital status from the death date and requires a genomic data centre for sequenced cases. Zero findings in those two rows are expected for the current mapping. Removing the inferred lost-to-follow-up state makes overdue counts possible for category 3 |
 | Alter unplausibel (QS 1) | age at GFK1 outside 0-130 |
 | Beginn einer empfohlenen Therapie vor GFK2 | earliest start of an implemented recommendation before GFK2 |
 | Vitalstatus und Sterbedatum widersprüchlich | deceased without any `deathDate`, or a `deathDate` without deceased |
@@ -239,6 +252,8 @@ C81-C96, D45-D47; sonstige bösartige (other C); in situ D00-D09; gutartig/unsic
 | noScopeJustification nicht mehr zulässig (QS 12) | technical/organisational reason in effect in a submission dated from 2026-06-01: `noScopeJustification`, or, where the matrix takes the reason from it (no consent and no justification transmitted), the DIP's `reasonResearchConsentMissing` (`technical-issues`, `organizational-issues`) |
 | Meilenstein vor GFK1 (Zeitstrahl) | GFK2, initial submission, start of an implemented recommendation or first follow-up before GFK1 (overlaps with "GFK1 nach dem Einreichungsdatum" and "GFK2 vor GFK1") |
 | Einreichung nicht konvertierbar / Episode ohne Erstmeldung / Fall nicht auswertbar | as in the RD script |
+
+Broad Consent follows the omission fix in service-base #75. A missing provision in a later consent preserves an earlier permission. An applicable explicit denial prevails for its provision. The reasons for an invalid transmitted consent are counted separately at the date of the latest submission.
 
 ## Mapping table (Datenkranz field → DTO → used for)
 
@@ -330,11 +345,11 @@ tells them apart by start date and substances.
 9. Reasons for not implementing a recommendation: planned in the schema?
 10. TMB cut-off (10 mut/Mb used here) and HRD definition for the reports.
 
-## Upgrade of existing xlsx templates (PR #11)
+## Upgrade of existing xlsx templates
 
 The row keys of the oncology matrix changed: the section `Umsetzung (sequenzierte Fälle mit Therapieempfehlung)` is
 now `Umsetzung (sequenzierte Fälle mit Therapie- oder Studienempfehlung)` (every key of the section), and there
-are new rows (lost to follow-up in the follow-up state, `davon GFK2 am Tag der GFK1`). A template made by an
+are new QC and follow-up rows, including `davon GFK2 am Tag der GFK1`. A template made by an
 earlier run (`Auswertmatrix_MTB_Template.xlsx`) misses them, and `fill_template.py` stops with "rows of the result
 missing in the template". Recreate it once (`fill_template.py <dnpm_gesamt.json> <template> --new-template`, or
 delete it and run `fill_monthly.py`, which creates it) and apply a custom styling again. A plan counts as GFK2 only

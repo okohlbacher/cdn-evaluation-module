@@ -447,7 +447,7 @@ class FollowUpSopTests(unittest.TestCase):
             datenkranz("c2", therapies=[therapy_rec("r2")], **late, follow_ups=[follow_up("2026-03-01")]),
             # category 3, GFK2 2 months before: not due
             datenkranz("c3", gfk1="2026-08-01", mtb="2026-09-01", submitted="2026-09-10"),
-            # category 3, GFK2 20 months before, no follow-up: lost to follow-up (SOP), not due
+            # category 3, GFK2 20 months before, no documented follow-up: overdue
             datenkranz("c4"),
             # deceased
             datenkranz("c5", follow_ups=[follow_up("2025-06-01", vital="deceased", death="2025-05-20")]),
@@ -467,20 +467,18 @@ class FollowUpSopTests(unittest.TestCase):
         self.assertEqual([get(r, s, label[k]) for k in "123"], [2, 2, 3])     # c1, c7; c2, c6; c3, c4, c5
         self.assertEqual(get(r, s, label["1"], field="base"), 7)
         states = [get(r, s, f"Stand am Stichtag: {st}") for st in dm.FU_STATES]
-        self.assertEqual(states, [1, 1, 1, 3, 1])       # c5; c3; c4 lost; c1, c6, c7; c2
-        # lost to follow-up is neither due nor overdue: the base of "aktuell, von fälligen" leaves it out
+        self.assertEqual(states, [1, 1, 3, 2])       # c5; c3; c1, c6, c7; c2, c4
         self.assertEqual((get(r, s, "Follow-up aktuell, von fälligen"), get(r, s, "Follow-up aktuell, von fälligen", field="base")),
-                         (3, 4))
+                         (3, 5))
         self.assertEqual(get(r, s, "Kategorie 2 ab 24 Monate nach GFK2 (danach Intervall wie Kategorie 3)"), 1)
-        lost = "kein dokumentierter Kontakt in den 12 Monaten vor dem Stichtag (lost to follow-up nach SOP)"
+        lost = "kein dokumentierter Kontakt in den 12 Monaten vor dem Stichtag"
         self.assertEqual((get(r, s, lost), get(r, s, lost, field="base")), (1, 2))   # c4 of c4, c6
         c = dm.FU_CATEGORY_SECTION
         self.assertEqual(get(r, c, f"Kategorie 2: {dm.FU_OVERDUE}"), 1)
         self.assertEqual(get(r, c, f"Kategorie 2: {dm.FU_CURRENT}"), 1)
         self.assertEqual(get(r, c, f"Kategorie 3: {dm.FU_NOT_DUE}"), 1)
         self.assertEqual(get(r, c, f"Kategorie 3: {dm.FU_DECEASED}"), 1)
-        self.assertEqual(get(r, c, f"Kategorie 3: {dm.FU_LOST}"), 1)
-        self.assertEqual(get(r, c, f"Kategorie 3: {dm.FU_OVERDUE}"), 0)
+        self.assertEqual(get(r, c, f"Kategorie 3: {dm.FU_OVERDUE}"), 1)
         self.assertEqual(get(r, c, "Kategorie 1: Follow-up aktuell, von fälligen", field="percent"), 100.0)
 
     def test_days_fields_response_and_vital_status(self):
@@ -1093,7 +1091,7 @@ class Review20261126Tests(unittest.TestCase):
     def test_month_dates_are_contacts_and_the_first_follow_up_is_the_earliest(self):
         e = self.evaluated(datenkranz("t1", mtb="2025-02-20", follow_ups=[follow_up("2026-10")]))
         self.assertEqual(e.contact_dates, [date(2026, 10, 15)])
-        self.assertNotEqual(dm.follow_up_state(e, date(2026, 11, 1)), dm.FU_LOST)
+        self.assertEqual(dm.follow_up_state(e, date(2026, 11, 1)), dm.FU_CURRENT)
         e = self.evaluated(datenkranz("t1", mtb="2025-02-20", follow_ups=[follow_up("2026-09-01"), follow_up("2025-03-10")]))
         self.assertEqual(e.first_fu_days, 18)
         self.assertEqual(e.fu_dates, sorted(e.fu_dates))
@@ -1119,6 +1117,93 @@ class Review20261126Tests(unittest.TestCase):
         case = dm.build_cases(rows)[0][0]
         self.assertEqual(case.initial.content["metaData"]["tanC"], "t2")
         self.assertEqual(dm.submission_date(case.initial), date(2025, 4, 1))
+
+
+class DatenkranzQcTests(unittest.TestCase):
+
+    def test_missing_provision_keeps_a_previous_permit_and_reasons_are_reported(self):
+        omitted = {"resourceType": "Consent", "provision": {"type": "deny"}}
+        valid = broad_consent()
+        result = cases(datenkranz("a", consents=[valid, omitted]),
+                       datenkranz("b", consents=[valid, omitted, broad_consent(kind="deny")]),
+                       datenkranz("c", consents=[broad_consent(start="2010-01-01"), omitted]),
+                       datenkranz("d", consents=[omitted]))
+        self.assertEqual(get(result, "Broad Consent (Stand", dm.CONSENT_VALID), 1)
+        for reason in ("aktive Ablehnung", "abgelaufen", "ohne Forschungs-Provision"):
+            self.assertEqual(get(result, "Broad Consent: Gründe", reason), 1)
+
+    def test_clinical_dates_use_first_permit_and_all_submissions(self):
+        old = datenkranz("a", submitted="2025-03-01", procedures=[
+            {"therapyStartDate": "1969-12-01", "therapyEndDate": "2025-01-11"}])
+        later = datenkranz("b", type_="followup", submitted="2025-07-01", mv_consent_date="2025-05-01",
+                           follow_ups=[follow_up("2025-06-01", last_contact="2025-01-04", therapies=[
+                               {"therapyStartDate": "2025-05-02", "therapyEndDate": "2025-05-01",
+                                "therapyResponseDate": "2025-07-02"}])])
+        later["followUp"]["followUpOds"][0]["additionalDiagnoses"] = [{"date": "2025-01-04"}]
+        issues = []
+        result = dm.run([row("c", old), row("c", later)], [], None, None, REFERENCE, issues=issues)
+        for kind in (dm.P_BEFORE_BIRTH, dm.P_PRIOR_AFTER_GFK1, dm.P_BEFORE_CONSENT,
+                     dm.P_AFTER_FOLLOW_UP, dm.P_AFTER_SUBMISSION, dm.P_THERAPY_ORDER):
+            self.assertEqual(problems(result, kind), 1)
+        self.assertIn("lastContactDate", next(p["detail"] for p in issues if p["problem"] == dm.P_BEFORE_CONSENT))
+        self.assertEqual(get(result, dm.TIMELINE, "MV-Einwilligung: Median (Tage)"), -5.0)
+        clean = datenkranz("c", submitted="2025-06-01", mv_consent_date="2025-05-01", consents=[broad_consent()])
+        clean["metaData"]["mvConsent"]["scope"].extend([
+            {"domain": "mvSequencing", "type": "deny", "date": "2024-12-01"},
+            {"domain": "mvSequencing", "type": "permit", "date": "2025-01-05"},
+        ])
+        result = cases(clean)
+        self.assertEqual(problems(result, dm.P_BEFORE_CONSENT), 0)
+        self.assertEqual(problems(result, dm.P_AFTER_SUBMISSION), 0)  # a future consent expiry is expected
+
+    def test_therapy_death_molecular_volume_and_atc_issues(self):
+        atc_class = {"code": {"code": "L01E", "system": "atc", "display": "ATC class"}}
+        full_code = therapy_rec("plain")
+        followups = [follow_up("2025-05-01", vital="deceased", death="2025-02-01",
+                                therapies=[{"therapyStartDate": "2025-01-15", "substances": [atc_class]},
+                                           {"therapyStartDate": "2025-02-02", "therapyEndDate": "2025-03-01"}])]
+        c = datenkranz("a", submitted="2025-05-02", ecog="5", include=False,
+                       therapies=[full_code, dict(full_code, substances=[{"name": "Substanz"}])],
+                       studies=[dict(study_rec("s"), substances=[atc_class])], follow_ups=followups,
+                       procedures=[{"substances": [atc_class]}],
+                       molecular={"smallVariants": [{}] * 1001, "copyNumberVariants": []})
+        issues = []
+        result = dm.run([row("a", c)], [], None, None, REFERENCE, issues=issues)
+        for kind in (dm.P_AFTER_DEATH, dm.P_DEATH_BEFORE_GFK2, dm.P_OPEN_AT_DEATH, dm.P_ECOG_DEATH,
+                     dm.P_MOLECULAR_WITHOUT_SEQ, dm.P_VARIANT_VOLUME,
+                     "Therapieempfehlungen: " + dm.NAME_WITHOUT_ATC,
+                     *(f"{label}: {dm.ATC_CLASS_WITHOUT_NAME}" for label in
+                       ("Studienempfehlungen", "Follow-up-Therapien", "Vortherapien"))):
+            self.assertEqual(problems(result, kind), 1)
+            self.assertIn(kind, {issue["problem"] for issue in issues})
+        self.assertEqual(problems(result, "Therapieempfehlungen: " + dm.ATC_CLASS_WITHOUT_NAME), 0)
+        self.assertNotIn("issues", result)
+
+    def test_reporting_uses_first_receipt_and_site_start_with_calendar_months(self):
+        initial = datenkranz("a", mtb="2026-02-20", submitted="2026-05-30")
+        repeated = [follow_up("2026-03-02")]
+        first = datenkranz("b", type_="followup", submitted="2026-06-02", mtb="2026-02-20", follow_ups=repeated)
+        second = datenkranz("c", type_="followup", submitted="2026-10-01",
+                            follow_ups=[*repeated, follow_up("2026-06-30")])
+        rows = [row("a", initial, "2026-06-02T00:00:00Z"), row("a", first), row("a", second),
+                row("b", datenkranz("d", mtb=None)),
+                row("c", initial, site="LE-B")]
+        r = dm.run(rows, [], None, None, REFERENCE, reporting_starts={"LE-A": date(2026, 3, 1)})
+        s = dm.REPORTING_SECTION
+        self.assertEqual(get(r, s, "Erste Meldung mit GFK2: verspätet"), 1)
+        self.assertEqual(get(r, s, "Erste Meldung mit GFK2: nicht prüfbar"), 2)
+        self.assertEqual(get(r, s, "Übermittlung je Follow-up-Datum: fristgerecht"), 1)
+        self.assertEqual(get(r, s, "Übermittlung je Follow-up-Datum: verspätet"), 1)
+
+    def test_first_follow_up_statistics_by_category_and_current_from_last_contact(self):
+        c = datenkranz("a", submitted="2026-10-01",
+                       follow_ups=[follow_up("2026-09-01", last_contact="2026-08-25"), follow_up("2025-03-01")])
+        result = cases(c)
+        section = dm.FU_DAYS_SECTION
+        self.assertEqual(get(result, section, "Kategorie 3: erstes Follow-up im Intervall ab GFK2"), 1)
+        self.assertEqual(get(result, section, "Kategorie 3: GFK2 bis erstes Follow-up, Median (Tage)"), 9.0)
+        c["followUp"]["followUpOds"] = [follow_up("2025-08-01", last_contact="2026-02-01")]
+        self.assertEqual(get(cases(c), dm.FU_CATEGORY_SECTION, f"Kategorie 3: {dm.FU_CURRENT}"), 1)
 
 
 class InputOutputTests(unittest.TestCase):
